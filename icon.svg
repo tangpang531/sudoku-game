@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#f4ede4"/>
+  <g stroke="#4a3f35" stroke-width="10" fill="none">
+    <rect x="56" y="56" width="400" height="400" rx="12"/>
+    <line x1="189" y1="56" x2="189" y2="456"/>
+    <line x1="323" y1="56" x2="323" y2="456"/>
+    <line x1="56" y1="189" x2="456" y2="189"/>
+    <line x1="56" y1="323" x2="456" y2="323"/>
+  </g>
+  <g fill="#2563eb" font-family="-apple-system, sans-serif" font-weight="700" font-size="88" text-anchor="middle">
+    <text x="122" y="155">5</text>
+    <text x="256" y="288">3</text>
+    <text x="390" y="420">7</text>
+  </g>
+</svg>

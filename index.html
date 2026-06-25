@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<title>数独</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#f4ede4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="数独">
+<style>
+  :root {
+    --cell-size: 48px;
+    --bg: #f4ede4;
+    --panel: #fffaf3;
+    --line-thin: #c9bca7;
+    --line-thick: #4a3f35;
+    --given: #4a3f35;
+    --user: #2563eb;
+    --error: #d33;
+    --highlight: #e8dcc8;
+    --same-num: #d7e8ff;
+    --selected: #c8dcff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100vh;
+    overscroll-behavior: none;
+  }
+  body {
+    background: var(--bg);
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    color: var(--line-thick);
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  h1 { margin: 8px 0 4px; font-size: 1.4rem; letter-spacing: 2px; }
+  .meta { display: flex; gap: 16px; font-size: 0.9rem; margin-bottom: 10px; opacity: 0.8; }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(9, var(--cell-size));
+    grid-template-rows: repeat(9, var(--cell-size));
+    background: var(--panel);
+    border: 3px solid var(--line-thick);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.12);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.3rem;
+    cursor: pointer;
+    user-select: none;
+    background: var(--panel);
+    border: 1px solid var(--line-thin);
+    position: relative;
+  }
+  .cell:nth-child(3n) { border-right: 2px solid var(--line-thick); }
+  .cell:nth-child(9n+1) { border-left: 2px solid var(--line-thick); }
+  .row-thick-bottom { border-bottom: 2px solid var(--line-thick) !important; }
+  .given { color: var(--given); font-weight: 700; }
+  .user-num { color: var(--user); font-weight: 600; }
+  .error { color: var(--error) !important; }
+  .selected { background: var(--selected) !important; }
+  .peer { background: var(--highlight); }
+  .same-num { background: var(--same-num); }
+  .notes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    width: 100%; height: 100%;
+    font-size: 0.6rem;
+    color: #888;
+  }
+  .notes div { display: flex; align-items: center; justify-content: center; }
+  .controls {
+    margin-top: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    max-width: 460px;
+  }
+  .numpad {
+    display: grid;
+    grid-template-columns: repeat(9, 40px);
+    gap: 6px;
+    margin-top: 14px;
+  }
+  .numpad button, .toolbar button {
+    width: 40px; height: 40px;
+    border: none;
+    border-radius: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line-thin);
+    font-size: 1.1rem;
+    cursor: pointer;
+    color: var(--line-thick);
+  }
+  .numpad button:hover, .toolbar button:hover { background: var(--highlight); }
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .toolbar button {
+    width: auto;
+    padding: 0 14px;
+    height: 40px;
+  }
+  .toolbar button.active { background: var(--user); color: #fff; }
+  select {
+    height: 40px;
+    border-radius: 6px;
+    border: 1px solid var(--line-thin);
+    padding: 0 8px;
+    background: var(--panel);
+    color: var(--line-thick);
+    font-size: 0.95rem;
+  }
+  .msg {
+    margin-top: 12px;
+    min-height: 24px;
+    font-weight: 600;
+    color: var(--user);
+  }
+  .footer { margin-top: 18px; font-size: 0.75rem; opacity: 0.5; }
+  @media (max-width: 420px) {
+    :root { --cell-size: 38px; }
+    .numpad { grid-template-columns: repeat(9, 33px); }
+    .numpad button { width: 33px; height: 33px; font-size: 1rem; }
+  }
+</style>
+</head>
+<body>
+  <h1>数独 Sudoku</h1>
+  <div class="meta">
+    <span id="timer">00:00</span>
+    <span id="mistakes">错误: 0</span>
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <div class="numpad" id="numpad"></div>
+
+  <div class="toolbar">
+    <button id="newGameBtn">新游戏</button>
+    <select id="difficulty">
+      <option value="easy">简单</option>
+      <option value="medium" selected>中等</option>
+      <option value="hard">困难</option>
+      <option value="expert">专家</option>
+    </select>
+    <button id="eraseBtn">擦除</button>
+    <button id="noteBtn">笔记 ✏️</button>
+    <button id="hintBtn">提示 💡</button>
+    <button id="undoBtn">撤销 ↩︎</button>
+  </div>
+
+  <div class="msg" id="msg"></div>
+  <div class="footer">纯本地运行 · 无需网络 · 可离线游玩</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const N = 9;
+  const boardEl = document.getElementById("board");
+  const numpadEl = document.getElementById("numpad");
+  const msgEl = document.getElementById("msg");
+  const timerEl = document.getElementById("timer");
+  const mistakesEl = document.getElementById("mistakes");
+  const difficultySel = document.getElementById("difficulty");
+
+  let solution = [];
+  let puzzle = [];      // 0 = empty, given cells fixed
+  let given = [];       // boolean grid: true if pre-filled
+  let userGrid = [];    // current values entered by user (mirrors puzzle for given cells)
+  let notesGrid = [];   // array of Set per cell
+  let selected = null;
+  let noteMode = false;
+  let mistakes = 0;
+  let timerSec = 0;
+  let timerHandle = null;
+  let history = [];
+  let solved = false;
+
+  const STORAGE_KEY = "sudoku_save_v1";
+
+  // ---------- Sudoku generation ----------
+
+  function emptyGrid() {
+    return Array.from({ length: N }, () => Array(N).fill(0));
+  }
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function isValid(grid, r, c, val) {
+    for (let i = 0; i < N; i++) {
+      if (grid[r][i] === val || grid[i][c] === val) return false;
+    }
+    const br = r - (r % 3), bc = c - (c % 3);
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        if (grid[br + i][bc + j] === val) return false;
+      }
+    }
+    return true;
+  }
+
+  function fillGrid(grid) {
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        if (grid[r][c] === 0) {
+          const nums = shuffle([1,2,3,4,5,6,7,8,9]);
+          for (const val of nums) {
+            if (isValid(grid, r, c, val)) {
+              grid[r][c] = val;
+              if (fillGrid(grid)) return true;
+              grid[r][c] = 0;
+            }
+          }
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  function countSolutions(grid, limit) {
+    let count = 0;
+    function solveStep(g) {
+      if (count >= limit) return;
+      let r = -1, c = -1;
+      for (let i = 0; i < N && r === -1; i++) {
+        for (let j = 0; j < N; j++) {
+          if (g[i][j] === 0) { r = i; c = j; break; }
+        }
+      }
+      if (r === -1) { count++; return; }
+      for (let val = 1; val <= 9; val++) {
+        if (isValid(g, r, c, val)) {
+          g[r][c] = val;
+          solveStep(g);
+          g[r][c] = 0;
+          if (count >= limit) return;
+        }
+      }
+    }
+    solveStep(grid.map(row => row.slice()));
+    return count;
+  }
+
+  function difficultyClueRange(level) {
+    switch (level) {
+      case "easy": return [40, 45];
+      case "medium": return [32, 36];
+      case "hard": return [28, 31];
+      case "expert": return [22, 26];
+      default: return [32, 36];
+    }
+  }
+
+  function generatePuzzle(level) {
+    const full = emptyGrid();
+    fillGrid(full);
+    const sol = full.map(row => row.slice());
+
+    const cells = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) cells.push([r, c]);
+    shuffle(cells);
+
+    const [minClues, maxClues] = difficultyClueRange(level);
+    const targetClues = Math.floor(Math.random() * (maxClues - minClues + 1)) + minClues;
+    const puz = full.map(row => row.slice());
+    let clues = 81;
+
+    for (const [r, c] of cells) {
+      if (clues <= targetClues) break;
+      const backup = puz[r][c];
+      puz[r][c] = 0;
+      const solCount = countSolutions(puz, 2);
+      if (solCount !== 1) {
+        puz[r][c] = backup;
+      } else {
+        clues--;
+      }
+    }
+    return { puzzle: puz, solution: sol };
+  }
+
+  // ---------- Game state ----------
+
+  function startNewGame(level) {
+    msgEl.textContent = "生成谜题中…";
+    setTimeout(() => {
+      const gen = generatePuzzle(level);
+      puzzle = gen.puzzle;
+      solution = gen.solution;
+      given = puzzle.map(row => row.map(v => v !== 0));
+      userGrid = puzzle.map(row => row.slice());
+      notesGrid = Array.from({ length: N }, () => Array.from({ length: N }, () => new Set()));
+      selected = null;
+      mistakes = 0;
+      timerSec = 0;
+      history = [];
+      solved = false;
+      msgEl.textContent = "";
+      updateMistakes();
+      restartTimer();
+      renderBoard();
+      saveState();
+    }, 10);
+  }
+
+  function restartTimer() {
+    if (timerHandle) clearInterval(timerHandle);
+    updateTimerDisplay();
+    timerHandle = setInterval(() => {
+      if (!solved) {
+        timerSec++;
+        updateTimerDisplay();
+        saveState();
+      }
+    }, 1000);
+  }
+
+  function updateTimerDisplay() {
+    const m = String(Math.floor(timerSec / 60)).padStart(2, "0");
+    const s = String(timerSec % 60).padStart(2, "0");
+    timerEl.textContent = `${m}:${s}`;
+  }
+
+  function updateMistakes() {
+    mistakesEl.textContent = `错误: ${mistakes}`;
+  }
+
+  // ---------- Rendering ----------
+
+  function renderBoard() {
+    boardEl.innerHTML = "";
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const cellEl = document.createElement("div");
+        cellEl.className = "cell";
+        if (r === 2 || r === 5) cellEl.classList.add("row-thick-bottom");
+        cellEl.dataset.r = r;
+        cellEl.dataset.c = c;
+        renderCellContent(cellEl, r, c);
+        cellEl.addEventListener("click", () => selectCell(r, c));
+        boardEl.appendChild(cellEl);
+      }
+    }
+    highlight();
+  }
+
+  function renderCellContent(cellEl, r, c) {
+    cellEl.innerHTML = "";
+    cellEl.classList.remove("given", "user-num", "error");
+    const val = userGrid[r][c];
+    if (val !== 0) {
+      cellEl.textContent = val;
+      if (given[r][c]) {
+        cellEl.classList.add("given");
+      } else {
+        cellEl.classList.add("user-num");
+        if (val !== solution[r][c]) cellEl.classList.add("error");
+      }
+    } else {
+      const notes = notesGrid[r][c];
+      if (notes.size > 0) {
+        const grid = document.createElement("div");
+        grid.className = "notes";
+        for (let n = 1; n <= 9; n++) {
+          const d = document.createElement("div");
+          d.textContent = notes.has(n) ? n : "";
+          grid.appendChild(d);
+        }
+        cellEl.appendChild(grid);
+      }
+    }
+  }
+
+  function selectCell(r, c) {
+    selected = { r, c };
+    highlight();
+  }
+
+  function highlight() {
+    const cells = boardEl.querySelectorAll(".cell");
+    cells.forEach(cellEl => cellEl.classList.remove("selected", "peer", "same-num"));
+    if (!selected) return;
+    const { r, c } = selected;
+    const selVal = userGrid[r][c];
+    cells.forEach(cellEl => {
+      const cr = +cellEl.dataset.r, cc = +cellEl.dataset.c;
+      if (cr === r && cc === c) {
+        cellEl.classList.add("selected");
+      } else if (cr === r || cc === c || (Math.floor(cr/3) === Math.floor(r/3) && Math.floor(cc/3) === Math.floor(c/3))) {
+        cellEl.classList.add("peer");
+      }
+      if (selVal !== 0 && userGrid[cr][cc] === selVal) {
+        cellEl.classList.add("same-num");
+      }
+    });
+  }
+
+  function cellEl(r, c) {
+    return boardEl.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+  }
+
+  // ---------- Input handling ----------
+
+  function inputNumber(num) {
+    if (!selected || solved) return;
+    const { r, c } = selected;
+    if (given[r][c]) return;
+
+    history.push({ r, c, prevVal: userGrid[r][c], prevNotes: new Set(notesGrid[r][c]) });
+
+    if (noteMode) {
+      if (userGrid[r][c] !== 0) return;
+      const notes = notesGrid[r][c];
+      if (notes.has(num)) notes.delete(num); else notes.add(num);
+    } else {
+      userGrid[r][c] = num;
+      notesGrid[r][c].clear();
+      if (num !== solution[r][c]) {
+        mistakes++;
+        updateMistakes();
+      }
+    }
+    renderCellContent(cellEl(r, c), r, c);
+    highlight();
+    saveState();
+    checkWin();
+  }
+
+  function eraseCell() {
+    if (!selected || solved) return;
+    const { r, c } = selected;
+    if (given[r][c]) return;
+    history.push({ r, c, prevVal: userGrid[r][c], prevNotes: new Set(notesGrid[r][c]) });
+    userGrid[r][c] = 0;
+    notesGrid[r][c].clear();
+    renderCellContent(cellEl(r, c), r, c);
+    saveState();
+  }
+
+  function undo() {
+    if (history.length === 0) return;
+    const last = history.pop();
+    userGrid[last.r][last.c] = last.prevVal;
+    notesGrid[last.r][last.c] = last.prevNotes;
+    renderCellContent(cellEl(last.r, last.c), last.r, last.c);
+    highlight();
+    saveState();
+  }
+
+  function giveHint() {
+    if (solved) return;
+    let target = selected;
+    if (!target || given[target.r][target.c] || userGrid[target.r][target.c] === solution[target.r][target.c]) {
+      const empties = [];
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        if (userGrid[r][c] !== solution[r][c]) empties.push({ r, c });
+      }
+      if (empties.length === 0) return;
+      target = empties[Math.floor(Math.random() * empties.length)];
+      selected = target;
+    }
+    const { r, c } = target;
+    history.push({ r, c, prevVal: userGrid[r][c], prevNotes: new Set(notesGrid[r][c]) });
+    userGrid[r][c] = solution[r][c];
+    notesGrid[r][c].clear();
+    renderCellContent(cellEl(r, c), r, c);
+    highlight();
+    saveState();
+    checkWin();
+  }
+
+  function checkWin() {
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        if (userGrid[r][c] !== solution[r][c]) return;
+      }
+    }
+    solved = true;
+    msgEl.textContent = `🎉 完成！用时 ${timerEl.textContent}，错误 ${mistakes} 次`;
+    saveState();
+  }
+
+  // ---------- Persistence ----------
+
+  function saveState() {
+    try {
+      const data = {
+        solution, puzzle, given,
+        userGrid,
+        notes: notesGrid.map(row => row.map(s => Array.from(s))),
+        mistakes, timerSec, solved,
+        difficulty: difficultySel.value
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (e) { /* ignore storage errors */ }
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      solution = data.solution;
+      puzzle = data.puzzle;
+      given = data.given;
+      userGrid = data.userGrid;
+      notesGrid = data.notes.map(row => row.map(arr => new Set(arr)));
+      mistakes = data.mistakes;
+      timerSec = data.timerSec;
+      solved = data.solved;
+      difficultySel.value = data.difficulty || "medium";
+      history = [];
+      selected = null;
+      updateMistakes();
+      restartTimer();
+      renderBoard();
+      msgEl.textContent = solved ? "🎉 此谜题已完成" : "";
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // ---------- UI wiring ----------
+
+  function buildNumpad() {
+    numpadEl.innerHTML = "";
+    for (let n = 1; n <= 9; n++) {
+      const btn = document.createElement("button");
+      btn.textContent = n;
+      btn.addEventListener("click", () => inputNumber(n));
+      numpadEl.appendChild(btn);
+    }
+  }
+
+  document.getElementById("newGameBtn").addEventListener("click", () => {
+    startNewGame(difficultySel.value);
+  });
+  document.getElementById("eraseBtn").addEventListener("click", eraseCell);
+  document.getElementById("undoBtn").addEventListener("click", undo);
+  document.getElementById("hintBtn").addEventListener("click", giveHint);
+  document.getElementById("noteBtn").addEventListener("click", (e) => {
+    noteMode = !noteMode;
+    e.target.classList.toggle("active", noteMode);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (!selected) return;
+    if (e.key >= "1" && e.key <= "9") {
+      inputNumber(+e.key);
+    } else if (e.key === "Backspace" || e.key === "Delete" || e.key === "0") {
+      eraseCell();
+    } else if (e.key.startsWith("Arrow")) {
+      let { r, c } = selected;
+      if (e.key === "ArrowUp") r = (r + 8) % 9;
+      if (e.key === "ArrowDown") r = (r + 1) % 9;
+      if (e.key === "ArrowLeft") c = (c + 8) % 9;
+      if (e.key === "ArrowRight") c = (c + 1) % 9;
+      selectCell(r, c);
+      e.preventDefault();
+    }
+  });
+
+  buildNumpad();
+  if (!loadState()) {
+    startNewGame(difficultySel.value);
+  }
+})();
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
